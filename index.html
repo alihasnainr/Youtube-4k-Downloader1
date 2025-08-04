@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube 4K Video Downloader - Download HD Videos & Audio Free</title>
+    <meta name="description" content="Free YouTube video downloader to download 4K, HD videos and MP3 audio. Fast, secure, and easy-to-use online YouTube downloader with no registration required.">
+    <meta name="keywords" content="youtube downloader, 4k video downloader, youtube to mp4, youtube to mp3, free video downloader, hd video download, youtube converter">
+    <meta name="robots" content="index, follow">
+    <meta property="og:title" content="YouTube 4K Video Downloader - Free HD Video & Audio Download">
+    <meta property="og:description" content="Download YouTube videos in 4K, HD quality and convert to MP3 audio. Fast, free, and secure online YouTube downloader.">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="YouTube 4K Video Downloader">
+    <meta name="twitter:description" content="Free YouTube video downloader for 4K, HD videos and MP3 audio conversion.">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React and Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Custom Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF0000',
+                        secondary: '#282828',
+                        accent: '#FF4444',
+                        dark: '#0F0F0F',
+                        light: '#F9F9F9'
+                    },
+                    fontFamily: {
+                        'sans': ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .glass-effect {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body className="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        function App() {
+            const [url, setUrl] = useState('');
+            const [videoData, setVideoData] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [downloading, setDownloading] = useState(false);
+            const [error, setError] = useState('');
+            const [selectedFormat, setSelectedFormat] = useState('mp4');
+            const [selectedQuality, setSelectedQuality] = useState('720p');
+            const [progress, setProgress] = useState(0);
+
+            // Client-side YouTube URL validation
+            const isValidYouTubeUrl = (url) => {
+                const patterns = [
+                    /^https?:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+                    /^https?:\/\/(www\.)?youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,
+                    /^https?:\/\/(www\.)?youtube\.com\/v\/([a-zA-Z0-9_-]{11})/
+                ];
+                return patterns.some(pattern => pattern.test(url));
+            };
+
+            const downloadCombined = async () => {
+                if (!videoData) return;
+
+                setDownloading(true);
+                setProgress(0);
+                setError('');
+
+                try {
+                    const response = await fetch('/api/download-combined', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            url,
+                            quality: selectedQuality
+                        })
+                    });
+
+                    if (response.ok) {
+                        const blob = await response.blob();
+                        const downloadUrl = window.URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = downloadUrl;
+                        a.download = `${videoData.title}_${selectedQuality}_combined.mp4`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        window.URL.revokeObjectURL(downloadUrl);
+                        setProgress(100);
+                    } else {
+                        const data = await response.json();
+                        setError(data.error || 'Combined download failed');
+                    }
+                } catch (err) {
+                    if (err.message.includes('fetch')) {
+                        setError('⚠️ Backend server required for downloads. Please install Node.js and run the server.');
+                    } else {
+                        setError('Combined download failed. Please try again.');
+                    }
+                } finally {
+                    setDownloading(false);
+                }
+            };
+
+            const validateUrl = async () => {
+                if (!url.trim()) {
+                    setError('Please enter a YouTube URL');
+                    return;
+                }
+
+                if (!isValidYouTubeUrl(url)) {
+                    setError('Please enter a valid YouTube URL (e.g., https://www.youtube.com/watch?v=dQw4w9WgXcQ)');
+                    return;
+                }
+
+                setLoading(true);
+                setError('');
+                setVideoData(null);
+
+                try {
+                    const response = await fetch('/api/validate', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ url })
+                    });
+
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        setVideoData(data);
+                    } else {
+                        setError(data.error || 'Failed to fetch video information');
+                    }
+                } catch (err) {
+                    if (err.message.includes('fetch')) {
+                        setError('⚠️ Backend server not running. Please install Node.js and start the server, or use standalone.html for demo.');
+                    } else {
+                        setError('Network error. Please try again.');
+                    }
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const downloadVideo = async () => {
+                if (!videoData) return;
+
+                setDownloading(true);
+                setProgress(0);
+                setError('');
+
+                try {
+                    const response = await fetch('/api/download', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            url,
+                            format: selectedFormat,
+                            quality: selectedQuality
+                        })
+                    });
+
+                    if (response.ok) {
+                        const blob = await response.blob();
+                        const downloadUrl = window.URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = downloadUrl;
+                        a.download = `${videoData.title}.${selectedFormat}`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        window.URL.revokeObjectURL(downloadUrl);
+                        setProgress(100);
+                    } else {
+                        const data = await response.json();
+                        setError(data.error || 'Download failed');
+                    }
+                } catch (err) {
+                    if (err.message.includes('fetch')) {
+                        setError('⚠️ Backend server required for downloads. Please install Node.js and run the server.');
+                    } else {
+                        setError('Download failed. Please try again.');
+                    }
+                } finally {
+                    setDownloading(false);
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+                    {/* Header */}
+                    <header className="bg-white shadow-sm border-b">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center space-x-3">
+                                    <div className="w-10 h-10 bg-gradient-to-r from-red-500 to-red-600 rounded-lg flex items-center justify-center">
+                                        <i className="fab fa-youtube text-white text-xl"></i>
+                                    </div>
+                                    <div>
+                                        <h1 className="text-xl font-bold text-gray-900">YouTube 4K Downloader</h1>
+                                        <p className="text-sm text-gray-500">Free HD Video & Audio Download</p>
+                                    </div>
+                                </div>
+                                <div className="hidden md:flex items-center space-x-6">
+                                    <span className="text-sm text-gray-600">✓ 4K Quality</span>
+                                    <span className="text-sm text-gray-600">✓ No Registration</span>
+                                    <span className="text-sm text-gray-600">✓ 100% Free</span>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Hero Section */}
+                    <section className="py-12 lg:py-20">
+                        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                            <h2 className="text-4xl lg:text-6xl font-bold text-gray-900 mb-6">
+                                Download YouTube Videos in
+                                <span className="bg-gradient-to-r from-red-500 to-purple-600 bg-clip-text text-transparent"> 4K Quality</span>
+                            </h2>
+                            <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+                                Fast, free, and secure YouTube video downloader. Download videos in HD, 4K quality or convert to MP3 audio with just one click.
+                            </p>
+                            
+                            {/* URL Input Section */}
+                            <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
+                                <div className="flex flex-col lg:flex-row gap-4">
+                                    <div className="flex-1">
+                                        <input
+                                            type="text"
+                                            value={url}
+                                            onChange={(e) => setUrl(e.target.value)}
+                                            placeholder="Paste YouTube URL here (e.g., https://www.youtube.com/watch?v=...)"
+                                            className="w-full px-6 py-4 text-lg border-2 border-gray-200 rounded-xl focus:border-red-500 focus:outline-none transition-colors"
+                                            onKeyPress={(e) => e.key === 'Enter' && validateUrl()}
+                                        />
+                                    </div>
+                                    <button
+                                        onClick={validateUrl}
+                                        disabled={loading}
+                                        className="px-8 py-4 bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold rounded-xl hover:from-red-600 hover:to-red-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                                    >
+                                        {loading ? (
+                                            <>
+                                                <i className="fas fa-spinner fa-spin"></i>
+                                                <span>Analyzing...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="fas fa-search"></i>
+                                                <span>Get Video</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                                
+                                {error && (
+                                    <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-lg">
+                                        <p className="text-red-600 flex items-center">
+                                            <i className="fas fa-exclamation-triangle mr-2"></i>
+                                            {error}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Video Preview */}
+                            {videoData && (
+                                <div className="bg-white rounded-2xl shadow-xl p-8 mb-8">
+                                    <div className="grid lg:grid-cols-2 gap-8 items-center">
+                                        <div>
+                                            <img
+                                                src={videoData.thumbnail}
+                                                alt={videoData.title}
+                                                className="w-full rounded-xl shadow-lg"
+                                            />
+                                        </div>
+                                        <div className="text-left">
+                                            <h3 className="text-2xl font-bold text-gray-900 mb-4">{videoData.title}</h3>
+                                            <div className="space-y-3 mb-6">
+                                                <p className="text-gray-600 flex items-center">
+                                                    <i className="fas fa-clock mr-2 text-red-500"></i>
+                                                    Duration: {videoData.duration}
+                                                </p>
+                                                <p className="text-gray-600 flex items-center">
+                                                    <i className="fas fa-eye mr-2 text-red-500"></i>
+                                                    Views: {videoData.views}
+                                                </p>
+                                                <p className="text-gray-600 flex items-center">
+                                                    <i className="fas fa-user mr-2 text-red-500"></i>
+                                                    Channel: {videoData.author}
+                                                </p>
+                                                {videoData.qualityNote && (
+                                                    <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                                        <p className="text-blue-700 text-sm flex items-center">
+                                                            <i className="fas fa-info-circle mr-2"></i>
+                                                            {videoData.qualityNote}
+                                                        </p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            
+                                            {/* Format and Quality Selection */}
+                                            <div className="space-y-4">
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Format</label>
+                                                    <div className="flex space-x-3">
+                                                        <button
+                                                            onClick={() => setSelectedFormat('mp4')}
+                                                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                                                                selectedFormat === 'mp4'
+                                                                    ? 'bg-red-500 text-white'
+                                                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                            }`}
+                                                        >
+                                                            <i className="fas fa-video mr-2"></i>MP4 Video
+                                                        </button>
+                                                        <button
+                                                            onClick={() => setSelectedFormat('mp3')}
+                                                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                                                                selectedFormat === 'mp3'
+                                                                    ? 'bg-red-500 text-white'
+                                                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                                            }`}
+                                                        >
+                                                            <i className="fas fa-music mr-2"></i>MP3 Audio
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Quality</label>
+                                                    <select
+                                                        value={selectedQuality}
+                                                        onChange={(e) => setSelectedQuality(e.target.value)}
+                                                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:border-red-500 focus:outline-none"
+                                                    >
+                                                        {selectedFormat === 'mp4' ? (
+                                                            videoData.availableQualities.map(quality => (
+                                                                <option key={quality} value={quality}>
+                                                                    {quality === '2160p' ? '4K (2160p)' :
+                                                                     quality === '1440p' ? '2K (1440p)' :
+                                                                     quality === '1080p' ? 'Full HD (1080p)' :
+                                                                     quality === '720p' ? 'HD (720p)' :
+                                                                     quality === '480p' ? 'SD (480p)' :
+                                                                     quality === '360p' ? 'Low (360p)' :
+                                                                     quality === '240p' ? 'Very Low (240p)' :
+                                                                     quality === '144p' ? 'Lowest (144p)' :
+                                                                     quality}
+                                                                </option>
+                                                            ))
+                                                        ) : (
+                                                            videoData.availableAudioQualities.map(quality => (
+                                                                <option key={quality} value={quality}>
+                                                                    {quality === '320kbps' ? 'High Quality (320kbps)' :
+                                                                     quality === '256kbps' ? 'Good Quality (256kbps)' :
+                                                                     quality === '192kbps' ? 'Good Quality (192kbps)' :
+                                                                     quality === '160kbps' ? 'Standard Quality (160kbps)' :
+                                                                     quality === '128kbps' ? 'Standard Quality (128kbps)' :
+                                                                     quality === '64kbps' ? 'Low Quality (64kbps)' :
+                                                                     quality === '48kbps' ? 'Low Quality (48kbps)' :
+                                                                     quality}
+                                                                </option>
+                                                            ))
+                                                        )}
+                                                    </select>
+                                                    
+                                                    {/* Quality Warning for Video-Only Formats */}
+                                                    {selectedFormat === 'mp4' && videoData.qualityNote && 
+                                                     videoData.qualityNote.includes('video-only') && 
+                                                     (selectedQuality === '1080p' || selectedQuality === '720p' || selectedQuality === '1440p' || selectedQuality === '2160p') && (
+                                                        <div className="mt-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                                            <div className="flex items-start space-x-2">
+                                                                <i className="fas fa-exclamation-triangle text-yellow-600 mt-0.5"></i>
+                                                                <div className="text-sm text-yellow-800">
+                                                                    <strong>Audio Warning:</strong> {selectedQuality} quality will download without audio due to YouTube's restrictions. 
+                                                                    For videos with audio, try 360p or lower qualities.
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                
+                                                {/* Download Button */}
+                                                <div className="space-y-3">
+                                                    <button
+                                                        onClick={() => {
+                                                            // Use combined download for high-quality MP4 videos, regular download for others
+                                                            if (selectedFormat === 'mp4' && 
+                                                                (selectedQuality === '1080p' || selectedQuality === '720p' || selectedQuality === '1440p' || selectedQuality === '2160p')) {
+                                                                downloadCombined();
+                                                            } else {
+                                                                downloadVideo();
+                                                            }
+                                                        }}
+                                                        disabled={downloading}
+                                                        className="w-full px-6 py-4 bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold rounded-xl hover:from-green-600 hover:to-green-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+                                                    >
+                                                        {downloading ? (
+                                                            <>
+                                                                <i className="fas fa-spinner fa-spin"></i>
+                                                                <span>Processing...</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <i className="fas fa-download"></i>
+                                                                <span>
+                                                                    {selectedFormat === 'mp4' && 
+                                                                     (selectedQuality === '1080p' || selectedQuality === '720p' || selectedQuality === '1440p' || selectedQuality === '2160p') 
+                                                                        ? `Download ${selectedQuality} with Audio` 
+                                                                        : `Download ${selectedFormat.toUpperCase()}`}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                    
+                                                    {/* Info about automatic combined download */}
+                                                    {selectedFormat === 'mp4' && 
+                                                     (selectedQuality === '1080p' || selectedQuality === '720p' || selectedQuality === '1440p' || selectedQuality === '2160p') && (
+                                                        <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                                            <div className="flex items-start space-x-2">
+                                                                <i className="fas fa-info-circle text-blue-600 mt-0.5"></i>
+                                                                <div className="text-sm text-blue-800">
+                                                                    <strong>Smart Download:</strong> High-quality video will be automatically merged with best available audio using FFmpeg. 
+                                                                    This may take longer but provides the best quality with audio.
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                
+                                                {downloading && progress > 0 && (
+                                                    <div className="w-full bg-gray-200 rounded-full h-2">
+                                                        <div
+                                                            className="bg-green-500 h-2 rounded-full transition-all duration-300"
+                                                            style={{ width: `${progress}%` }}
+                                                        ></div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    {/* Features Section */}
+                    <section className="py-16 bg-white">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="text-center mb-12">
+                                <h2 className="text-3xl font-bold text-gray-900 mb-4">Why Choose Our YouTube Downloader?</h2>
+                                <p className="text-xl text-gray-600">Fast, secure, and feature-rich video downloading experience</p>
+                            </div>
+                            
+                            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-red-500 to-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-hd-video text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">4K Quality Downloads</h3>
+                                    <p className="text-gray-600">Download videos in stunning 4K, 2K, Full HD, and other high-quality formats.</p>
+                                </div>
+                                
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-bolt text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">Lightning Fast</h3>
+                                    <p className="text-gray-600">Ultra-fast download speeds with optimized servers for the best performance.</p>
+                                </div>
+                                
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-green-500 to-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-shield-alt text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">100% Secure</h3>
+                                    <p className="text-gray-600">Your privacy is protected. No registration required, no data stored.</p>
+                                </div>
+                                
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-purple-500 to-purple-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-music text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">Audio Extraction</h3>
+                                    <p className="text-gray-600">Convert YouTube videos to high-quality MP3 audio files instantly.</p>
+                                </div>
+                                
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-mobile-alt text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">Mobile Friendly</h3>
+                                    <p className="text-gray-600">Works perfectly on all devices - desktop, tablet, and mobile phones.</p>
+                                </div>
+                                
+                                <div className="text-center p-6">
+                                    <div className="w-16 h-16 bg-gradient-to-r from-indigo-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                        <i className="fas fa-gift text-white text-2xl"></i>
+                                    </div>
+                                    <h3 className="text-xl font-semibold text-gray-900 mb-2">Completely Free</h3>
+                                    <p className="text-gray-600">No hidden fees, no subscriptions. Download unlimited videos for free.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Footer */}
+                    <footer className="bg-gray-900 text-white py-12">
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                            <div className="grid md:grid-cols-4 gap-8">
+                                <div className="md:col-span-2">
+                                    <div className="flex items-center space-x-3 mb-4">
+                                        <div className="w-10 h-10 bg-gradient-to-r from-red-500 to-red-600 rounded-lg flex items-center justify-center">
+                                            <i className="fab fa-youtube text-white text-xl"></i>
+                                        </div>
+                                        <h3 className="text-xl font-bold">YouTube 4K Downloader</h3>
+                                    </div>
+                                    <p className="text-gray-400 mb-4">
+                                        The best free YouTube video downloader to download HD videos and convert to MP3 audio. 
+                                        Fast, secure, and easy to use with no registration required.
+                                    </p>
+                                    <div className="flex space-x-4">
+                                        <span className="text-sm text-gray-400">✓ 4K Quality</span>
+                                        <span className="text-sm text-gray-400">✓ No Ads</span>
+                                        <span className="text-sm text-gray-400">✓ Free Forever</span>
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <h4 className="text-lg font-semibold mb-4">Supported Formats</h4>
+                                    <ul className="space-y-2 text-gray-400">
+                                        <li>MP4 Video (4K, 2K, HD)</li>
+                                        <li>MP3 Audio (320kbps)</li>
+                                        <li>WebM Video</li>
+                                        <li>M4A Audio</li>
+                                    </ul>
+                                </div>
+                                
+                                <div>
+                                    <h4 className="text-lg font-semibold mb-4">Features</h4>
+                                    <ul className="space-y-2 text-gray-400">
+                                        <li>No Registration</li>
+                                        <li>Unlimited Downloads</li>
+                                        <li>Mobile Responsive</li>
+                                        <li>Fast Processing</li>
+                                    </ul>
+                                </div>
+                            </div>
+                            
+                            <div className="border-t border-gray-800 mt-8 pt-8 text-center">
+                                <p className="text-gray-400">
+                                    © 2024 YouTube 4K Downloader. All rights reserved. 
+                                    <span className="text-sm">This tool is for personal use only. Please respect copyright laws.</span>
+                                </p>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
